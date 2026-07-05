@@ -1,0 +1,117 @@
+@page "/jobs"
+@attribute [Authorize(Policy = PermissionPolicies.ModuleYt2Wp)]
+@using Microsoft.EntityFrameworkCore
+@using YtToWpApp.Core.Entities
+@using YtToWpApp.Infrastructure
+@inject AppDbContext DbContext
+
+<PageTitle>Jobs</PageTitle>
+
+<h1>Jobs</h1>
+
+@if (jobRuns is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <h2 class="h5">Recent Runs</h2>
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Job</th>
+                <th>Status</th>
+                <th>Started</th>
+                <th>Duration</th>
+                <th>Total</th>
+                <th>OK</th>
+                <th>Failed</th>
+                <th>Skipped</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var run in jobRuns)
+            {
+                <tr>
+                    <td>@run.JobType</td>
+                    <td>@run.Status</td>
+                    <td>@run.StartedAt.ToLocalTime().ToString("g")</td>
+                    <td>@FormatDuration(run.DurationMs)</td>
+                    <td>@run.ItemsTotal</td>
+                    <td>@run.ItemsSucceeded</td>
+                    <td>@run.ItemsFailed</td>
+                    <td>@run.ItemsSkipped</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <h2 class="h5 mt-4">Recent Items</h2>
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Time</th>
+                <th>Action</th>
+                <th>Status</th>
+                <th>Channel</th>
+                <th>Video</th>
+                <th>Error</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in itemLogs)
+            {
+                <tr>
+                    <td>@item.CreatedAt.ToLocalTime().ToString("g")</td>
+                    <td>@item.Action</td>
+                    <td>@item.Status</td>
+                    <td>@item.ChannelName</td>
+                    <td>@item.VideoTitle</td>
+                    <td>@item.ErrorCode</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<JobRun>? jobRuns;
+    private List<JobItemRow> itemLogs = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        jobRuns = await DbContext.JobRuns
+            .AsNoTracking()
+            .OrderByDescending(j => j.StartedAt)
+            .Take(25)
+            .ToListAsync();
+
+        itemLogs = await (
+            from item in DbContext.JobItemLogs.AsNoTracking()
+            join channel in DbContext.Channels.AsNoTracking() on item.ChannelId equals channel.Id into channels
+            from channel in channels.DefaultIfEmpty()
+            join video in DbContext.Videos.AsNoTracking() on item.VideoItemId equals video.Id into videos
+            from video in videos.DefaultIfEmpty()
+            orderby item.CreatedAt descending
+            select new JobItemRow(
+                item.CreatedAt,
+                item.Action,
+                item.Status,
+                channel == null ? null : channel.Name,
+                video == null ? null : video.Title,
+                item.ErrorCode))
+            .Take(50)
+            .ToListAsync();
+    }
+
+    private static string FormatDuration(int? durationMs)
+        => durationMs.HasValue ? $"{durationMs.Value} ms" : string.Empty;
+
+    private sealed record JobItemRow(
+        DateTimeOffset CreatedAt,
+        JobItemAction Action,
+        JobItemStatus Status,
+        string? ChannelName,
+        string? VideoTitle,
+        string? ErrorCode);
+}

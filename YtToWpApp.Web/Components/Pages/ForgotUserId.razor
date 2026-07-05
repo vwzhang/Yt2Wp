@@ -1,0 +1,64 @@
+@page "/forgot-user-id"
+@attribute [AllowAnonymous]
+@inject NavigationManager Navigation
+@inject IWebHostEnvironment HostEnvironment
+
+<PageTitle>Forgot User ID</PageTitle>
+
+<div class="account-page">
+    <MudPaper Class="account-panel" Elevation="0">
+        <div>
+            <MudText Typo="Typo.h4">Forgot user ID</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Enter the display name on your account.</MudText>
+        </div>
+
+        @if (Submitted)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Filled" Dense="true">
+                If a matching account exists, the recovery workflow has been started.
+            </MudAlert>
+        }
+
+        @if (HostEnvironment.IsDevelopment() && !string.IsNullOrWhiteSpace(UserId))
+        {
+            <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Dense="true">
+                Development match: @UserId
+            </MudAlert>
+        }
+
+        <form method="post" action="/account/forgot-user-id" class="account-form">
+            <label class="field-label" for="display-name">Display name</label>
+            <input id="display-name" class="account-input" name="DisplayName" autocomplete="name" />
+
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ManageSearch" FullWidth="true">
+                Find user ID
+            </MudButton>
+
+            <div class="account-actions">
+                <MudLink Href="/login">Back to login</MudLink>
+                <MudLink Href="/forgot-password">Forgot password</MudLink>
+            </div>
+        </form>
+    </MudPaper>
+</div>
+
+@code {
+    private bool Submitted => GetQueryValue("submitted") == "1";
+    private string? UserId => GetQueryValue("userId");
+
+    private string? GetQueryValue(string key)
+    {
+        var uri = new Uri(Navigation.Uri);
+        var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var item in query)
+        {
+            var parts = item.Split('=', 2);
+            if (parts.Length == 2 && string.Equals(Uri.UnescapeDataString(parts[0]), key, StringComparison.OrdinalIgnoreCase))
+            {
+                return Uri.UnescapeDataString(parts[1]);
+            }
+        }
+
+        return null;
+    }
+}

@@ -1,0 +1,198 @@
+@page "/videos"
+@attribute [Authorize(Policy = PermissionPolicies.ModuleYt2Wp)]
+@using YtToWpApp.Core.Entities
+@using YtToWpApp.Infrastructure.Services
+@inject IChannelService ChannelService
+
+<PageTitle>Videos</PageTitle>
+
+<MudStack Spacing="3">
+    <div class="videos-header">
+        <div>
+            <MudText Typo="Typo.h4">Recent Videos</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Keep unfinished items moving toward publish.</MudText>
+        </div>
+
+        <div class="videos-actions">
+            <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined">
+                @UnfinishedCount unfinished
+            </MudChip>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Refresh"
+                       Disabled="@IsBusy"
+                       Style="@RetryAllStyle"
+                       OnClick="RetryAllAsync">
+                Retry unfinished
+            </MudButton>
+        </div>
+    </div>
+
+    @if (videos is null)
+    {
+        <MudPaper Class="videos-panel" Elevation="0">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Loading...</MudText>
+        </MudPaper>
+    }
+    else
+    {
+        <MudPaper Class="videos-panel" Elevation="0">
+            <MudTable Items="videos" Dense="true" Hover="true" Elevation="0">
+                <HeaderContent>
+                    <MudTh>Title</MudTh>
+                    <MudTh>Channel</MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh>Published</MudTh>
+                    <MudTh>WordPress</MudTh>
+                    <MudTh>Error</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Title">@context.Title</MudTd>
+                    <MudTd DataLabel="Channel">@context.Channel?.Name</MudTd>
+                    <MudTd DataLabel="Status">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@GetStatusColor(context.Status)">
+                            @context.Status
+                        </MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Published">@context.PublishedAt.ToLocalTime().ToString("g")</MudTd>
+                    <MudTd DataLabel="WordPress">
+                        @if (!string.IsNullOrWhiteSpace(context.WordPressPostUrl))
+                        {
+                            <MudLink Href="@context.WordPressPostUrl" Target="_blank">Open</MudLink>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="Error" Class="text-danger">@context.ErrorMessage</MudTd>
+                    <MudTd DataLabel="Actions">
+                        @if (!IsFinal(context.Status))
+                        {
+                            <MudStack Row="true" Spacing="1">
+                                <MudButton Size="Size.Small"
+                                           Variant="Variant.Outlined"
+                                           Color="Color.Secondary"
+                                           Disabled="@IsBusy"
+                                           Style="@GetRetryStyle(context.Id)"
+                                           StartIcon="@Icons.Material.Filled.RestartAlt"
+                                           OnClick="() => RetryAsync(context.Id)">
+                                    Retry
+                                </MudButton>
+                                <MudButton Size="Size.Small"
+                                           Variant="Variant.Outlined"
+                                           Color="Color.Error"
+                                           Disabled="@IsBusy"
+                                           Style="@GetDeleteStyle(context.Id)"
+                                           StartIcon="@Icons.Material.Filled.DeleteOutline"
+                                           OnClick="() => DeleteAsync(context.Id)">
+                                    Remove
+                                </MudButton>
+                            </MudStack>
+                        }
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudPaper>
+    }
+</MudStack>
+
+@code {
+    private List<VideoItem>? videos;
+    private HashSet<Guid> retryingVideoIds = [];
+    private HashSet<Guid> deletingVideoIds = [];
+    private bool isRetryingAll;
+
+    private bool IsBusy => isRetryingAll || retryingVideoIds.Count > 0 || deletingVideoIds.Count > 0;
+    private int UnfinishedCount => videos?.Count(v => !IsFinal(v.Status)) ?? 0;
+    private string RetryAllStyle => IsBusy ? "cursor: progress;" : string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        videos = (await ChannelService.GetVideosAsync(100)).ToList();
+    }
+
+    private async Task RetryAsync(Guid id)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        retryingVideoIds.Add(id);
+        try
+        {
+            await ChannelService.RetryVideoAsync(id);
+            await LoadAsync();
+        }
+        finally
+        {
+            retryingVideoIds.Remove(id);
+        }
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        deletingVideoIds.Add(id);
+        try
+        {
+            await ChannelService.DeleteVideoAsync(id);
+            await LoadAsync();
+        }
+        finally
+        {
+            deletingVideoIds.Remove(id);
+        }
+    }
+
+    private async Task RetryAllAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        isRetryingAll = true;
+        try
+        {
+            await ChannelService.RetryUnfinishedVideosAsync();
+            await LoadAsync();
+        }
+        finally
+        {
+            isRetryingAll = false;
+        }
+    }
+
+    private bool IsRetrying(Guid id) => retryingVideoIds.Contains(id);
+    private bool IsDeleting(Guid id) => deletingVideoIds.Contains(id);
+
+    private static bool IsFinal(VideoStatus status)
+        => status is VideoStatus.Published or VideoStatus.Skipped;
+
+    private static Color GetStatusColor(VideoStatus status)
+        => status switch
+        {
+            VideoStatus.Published => Color.Success,
+            VideoStatus.Downloaded => Color.Info,
+            VideoStatus.Downloading => Color.Warning,
+            VideoStatus.Publishing => Color.Warning,
+            VideoStatus.Discovered => Color.Primary,
+            VideoStatus.Failed => Color.Error,
+            VideoStatus.Skipped => Color.Default,
+            _ => Color.Default
+        };
+
+    private string GetRetryStyle(Guid id)
+        => IsRetrying(id) ? "cursor: progress;" : string.Empty;
+
+    private string GetDeleteStyle(Guid id)
+        => IsDeleting(id) ? "cursor: progress;" : string.Empty;
+}

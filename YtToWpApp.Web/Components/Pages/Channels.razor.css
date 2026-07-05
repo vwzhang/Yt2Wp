@@ -1,0 +1,14 @@
+.channels-header {
+    gap: 12px;
+}
+
+@media (max-width: 640px) {
+    .channels-header {
+        align-items: stretch !important;
+        flex-direction: column !important;
+    }
+
+    .channels-header ::deep(.mud-button-root) {
+        width: 100%;
+    }
+}

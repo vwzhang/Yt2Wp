@@ -1,0 +1,16 @@
+﻿@page "/"
+@attribute [Authorize(Policy = PermissionPolicies.ModuleYt2Wp)]
+
+<PageTitle>YtToWpApp</PageTitle>
+
+<h1>YtToWpApp</h1>
+<p>Manage monitored YouTube channels and review discovered video items from one place.</p>
+
+<ul>
+    <li><a href="/channels">Open channels</a></li>
+    <li><a href="/videos">Open recent videos</a></li>
+    <li><a href="/jobs">Open jobs</a></li>
+    <li><a href="/settings">Open settings</a></li>
+    <li><a href="/identity">Open identity</a></li>
+    <li><a href="/admin">Open admin</a></li>
+</ul>

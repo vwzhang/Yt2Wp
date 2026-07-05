@@ -1,0 +1,152 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+@inject IWebHostEnvironment Environment
+
+<MudThemeProvider Theme="Theme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1" Dense="true" Class="app-shell-bar">
+        <div class="app-title">
+            <MudText Typo="Typo.h6">YtToWp</MudText>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info">@CurrentModule</MudChip>
+        </div>
+        <MudSpacer />
+        <AuthorizeView>
+            <Authorized Context="authContext">
+                <div class="app-actions">
+                    <AuthorizeView Policy="@PermissionPolicies.ModuleYt2Wp" Context="ytPolicy">
+                        <MudButton Href="/jobs" Variant="Variant.Text" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.QueryStats">Jobs</MudButton>
+                        <MudButton Href="/settings" Variant="Variant.Text" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Settings">Settings</MudButton>
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@PermissionPolicies.ModuleIdentity" Context="identityPolicy">
+                        <MudButton Href="/identity" Variant="Variant.Text" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.ManageAccounts">Identity</MudButton>
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@PermissionPolicies.ModuleAdmin" Context="adminPolicy">
+                        <MudButton Href="/admin" Variant="Variant.Text" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.AdminPanelSettings">Admin</MudButton>
+                    </AuthorizeView>
+                    <MudButton Href="/change-password" Variant="Variant.Text" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Password">Password</MudButton>
+                    <MudText Typo="Typo.body2" Class="user-label">@authContext.User.Identity?.Name</MudText>
+                    <form method="post" action="/account/logout" class="logout-form">
+                        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Logout">Logout</MudButton>
+                    </form>
+                </div>
+            </Authorized>
+            <NotAuthorized>
+                <div class="app-actions">
+                    <MudButton Href="/login" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Login">Login</MudButton>
+                </div>
+            </NotAuthorized>
+        </AuthorizeView>
+    </MudAppBar>
+
+    <div class="app-shell">
+        <aside class="module-rail">
+            <AuthorizeView Policy="@PermissionPolicies.ModuleYt2Wp" Context="ytRailPolicy">
+                <a class="module-rail-link @(CurrentModule == "Yt2Wp" ? "active" : null)" href="/channels" title="Yt2Wp">
+                    <MudIcon Icon="@Icons.Material.Filled.Podcasts" />
+                    <span>Yt2Wp</span>
+                </a>
+            </AuthorizeView>
+            <AuthorizeView Policy="@PermissionPolicies.ModuleIdentity" Context="identityRailPolicy">
+                <a class="module-rail-link @(CurrentModule == "Identity" ? "active" : null)" href="/identity" title="Identity">
+                    <MudIcon Icon="@Icons.Material.Filled.ManageAccounts" />
+                    <span>Identity</span>
+                </a>
+            </AuthorizeView>
+            <AuthorizeView Policy="@PermissionPolicies.ModuleAdmin" Context="adminRailPolicy">
+                <a class="module-rail-link @(CurrentModule == "Admin" ? "active" : null)" href="/admin" title="Admin">
+                    <MudIcon Icon="@Icons.Material.Filled.Shield" />
+                    <span>Admin</span>
+                </a>
+            </AuthorizeView>
+        </aside>
+
+        <aside class="module-nav">
+            <div class="module-nav-header">
+                <MudText Typo="Typo.subtitle2">@CurrentModule</MudText>
+            </div>
+            <MudNavMenu Dense="true" Color="Color.Primary">
+                @if (CurrentModule == "Admin")
+                {
+                    <MudNavLink Href="/admin" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Tune">Features</MudNavLink>
+                }
+                else if (CurrentModule == "Identity")
+                {
+                    <MudNavLink Href="/identity" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ManageAccounts">Users & Roles</MudNavLink>
+                }
+                else
+                {
+                    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Home</MudNavLink>
+                    <MudNavLink Href="/channels" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Subscriptions">Channels</MudNavLink>
+                    <MudNavLink Href="/videos" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.LibraryMusic">Videos</MudNavLink>
+                    <MudNavLink Href="/jobs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.QueryStats">Jobs</MudNavLink>
+                    <MudNavLink Href="/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Settings">Settings</MudNavLink>
+                }
+            </MudNavMenu>
+
+            <div class="module-status">
+                <MudText Typo="Typo.caption">Status</MudText>
+                <div class="status-row">
+                    <MudIcon Icon="@Icons.Material.Filled.Storage" Size="Size.Small" />
+                    <span>DB ready</span>
+                </div>
+                <div class="status-row">
+                    <MudIcon Icon="@Icons.Material.Filled.Terminal" Size="Size.Small" />
+                    <span>yt-dlp pending</span>
+                </div>
+                <div class="status-row">
+                    <MudIcon Icon="@Icons.Material.Filled.DeveloperMode" Size="Size.Small" />
+                    <span>@Environment.EnvironmentName</span>
+                </div>
+            </div>
+        </aside>
+
+        <MudMainContent Class="app-content">
+            <MudContainer MaxWidth="MaxWidth.False" Class="content-container">
+                @Body
+            </MudContainer>
+        </MudMainContent>
+    </div>
+</MudLayout>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">x</span>
+</div>
+
+@code {
+    private MudTheme Theme { get; } = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#2563eb",
+            Secondary = "#0f766e",
+            AppbarBackground = "#111827",
+            AppbarText = "#f9fafb",
+            Background = "#f5f7fb",
+            Surface = "#ffffff"
+        },
+        LayoutProperties = new LayoutProperties
+        {
+            DefaultBorderRadius = "6px"
+        }
+    };
+
+    private string CurrentModule
+    {
+        get
+        {
+            var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Trim('/');
+            if (path.StartsWith("/identity", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Identity";
+            }
+
+            return path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) ? "Admin" : "Yt2Wp";
+        }
+    }
+}

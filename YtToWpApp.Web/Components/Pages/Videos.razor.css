@@ -1,0 +1,38 @@
+.videos-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.videos-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.videos-panel {
+    padding: 18px;
+    border: 1px solid #d9e2ec;
+    border-radius: 8px;
+    background: #ffffff;
+}
+
+@media (max-width: 640px) {
+    .videos-header,
+    .videos-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .videos-actions ::deep(.mud-button-root),
+    .videos-actions ::deep(.mud-chip) {
+        width: 100%;
+    }
+
+    .videos-panel {
+        padding: 10px;
+    }
+}

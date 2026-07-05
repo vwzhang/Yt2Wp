@@ -1,0 +1,149 @@
+@page "/channels"
+@attribute [Authorize(Policy = PermissionPolicies.ModuleYt2Wp)]
+@using YtToWpApp.Infrastructure.Services
+@using YtToWpApp.Web.Components.Dialogs
+@inject IChannelService ChannelService
+@inject IDialogService DialogService
+
+<PageTitle>Channels</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4 channels-header">
+    <MudText Typo="Typo.h4">Channels</MudText>
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.Add"
+               OnClick="AddAsync">
+        Add channel
+    </MudButton>
+</MudStack>
+
+@if (channels is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <div class="table-responsive-shell">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Nickname</th>
+                    <th>Handle</th>
+                    <th>Filter</th>
+                    <th>Enabled</th>
+                    <th>Last Checked</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var channel in channels)
+                {
+                    <tr>
+                        <td>@channel.Name</td>
+                        <td>@channel.Nickname</td>
+                        <td>@channel.YoutubeHandle</td>
+                        <td>@SummarizeKeywords(channel.ExcludedTitleKeywords)</td>
+                        <td>@(channel.Enabled ? "Yes" : "No")</td>
+                        <td>@channel.LastCheckedAt?.ToLocalTime().ToString("g")</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-secondary me-2" @onclick="() => Edit(channel.Id)">Edit</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(channel.Id)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<YtToWpApp.Core.Entities.Channel>? channels;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        channels = (await ChannelService.GetChannelsAsync()).ToList();
+    }
+
+    private async Task AddAsync()
+    {
+        await ShowChannelDialogAsync("Add channel", new ChannelInput());
+    }
+
+    private async Task Edit(Guid id)
+    {
+        var channel = await ChannelService.GetChannelAsync(id);
+        if (channel is null)
+        {
+            return;
+        }
+
+        var model = new ChannelInput
+        {
+            Id = channel.Id,
+            Handle = channel.YoutubeHandle,
+            YoutubeHandle = channel.YoutubeHandle,
+            YoutubeChannelId = channel.YoutubeChannelId ?? string.Empty,
+            ChannelUrl = channel.ChannelUrl,
+            Name = channel.Name,
+            Nickname = channel.Nickname ?? string.Empty,
+            ExcludedTitleKeywords = channel.ExcludedTitleKeywords ?? string.Empty,
+            Enabled = channel.Enabled
+        };
+
+        await ShowChannelDialogAsync($"Edit channel {channel.Name}", model);
+    }
+
+    private async Task ShowChannelDialogAsync(string title, ChannelInput model)
+    {
+        var parameters = new DialogParameters<ChannelEditDialog>
+        {
+            { dialog => dialog.Model, model },
+        };
+
+        var options = new DialogOptions
+        {
+            CloseButton = true,
+            CloseOnEscapeKey = true,
+            FullWidth = true,
+            MaxWidth = MaxWidth.Small
+        };
+
+        var dialog = await DialogService.ShowAsync<ChannelEditDialog>(title, parameters, options);
+        var result = await dialog.Result;
+        if (result?.Canceled != false || result.Data is not ChannelInput submitted)
+        {
+            return;
+        }
+
+        await ChannelService.SaveChannelAsync(submitted);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await ChannelService.DeleteChannelAsync(id);
+        await LoadAsync();
+    }
+
+    private static string SummarizeKeywords(string? keywords)
+    {
+        if (string.IsNullOrWhiteSpace(keywords))
+        {
+            return string.Empty;
+        }
+
+        var terms = keywords
+            .Split(['\r', '\n', ',', ';', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(term => !string.IsNullOrWhiteSpace(term))
+            .Take(3)
+            .ToArray();
+
+        return terms.Length == 0 ? string.Empty : string.Join(", ", terms);
+    }
+}

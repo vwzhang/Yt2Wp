@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="YtToWpApp.Core/YtToWpApp.Core.csproj" />
+  <Project Path="YtToWpApp.Infrastructure/YtToWpApp.Infrastructure.csproj" />
+  <Project Path="YtToWpApp.Web/YtToWpApp.Web.csproj" />
+</Solution>

@@ -1,0 +1,100 @@
+@page "/admin"
+@attribute [Authorize(Policy = PermissionPolicies.ModuleAdmin)]
+@using Microsoft.EntityFrameworkCore
+@using YtToWpApp.Core.Entities
+@using YtToWpApp.Infrastructure
+@using YtToWpApp.Web.Security
+@inject AppDbContext DbContext
+
+<PageTitle>Admin</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">Admin</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">System configuration and feature controls.</MudText>
+    </div>
+
+    <MudPaper Class="admin-panel" Elevation="0">
+        <MudText Typo="Typo.h6">Features</MudText>
+        <div class="admin-form-grid feature-form">
+            <MudTextField @bind-Value="newFeatureKey" Label="Key" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="newFeatureName" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="newFeatureDescription" Label="Description" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateFeatureAsync">Add</MudButton>
+        </div>
+
+        <MudTable Items="features" Dense="true" Hover="true" Elevation="0">
+            <HeaderContent>
+                <MudTh>Key</MudTh>
+                <MudTh>Name</MudTh>
+                <MudTh>Description</MudTh>
+                <MudTh>Enabled</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Key">@context.Key</MudTd>
+                <MudTd DataLabel="Name">@context.Name</MudTd>
+                <MudTd DataLabel="Description">@context.Description</MudTd>
+                <MudTd DataLabel="Enabled">@(context.Enabled ? "Yes" : "No")</MudTd>
+                <MudTd>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary" OnClick="() => ToggleFeatureAsync(context.Id)">
+                        @(context.Enabled ? "Disable" : "Enable")
+                    </MudButton>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudPaper>
+</MudStack>
+
+@code {
+    private List<FeatureFlag> features = [];
+    private string newFeatureKey = string.Empty;
+    private string newFeatureName = string.Empty;
+    private string newFeatureDescription = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        features = await DbContext.FeatureFlags.AsNoTracking().OrderBy(f => f.Key).ToListAsync();
+    }
+
+    private async Task CreateFeatureAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newFeatureKey) || string.IsNullOrWhiteSpace(newFeatureName))
+        {
+            return;
+        }
+
+        DbContext.FeatureFlags.Add(new FeatureFlag
+        {
+            Id = Guid.NewGuid(),
+            Key = newFeatureKey.Trim(),
+            Name = newFeatureName.Trim(),
+            Description = string.IsNullOrWhiteSpace(newFeatureDescription) ? null : newFeatureDescription.Trim(),
+            Enabled = false,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow
+        });
+        await DbContext.SaveChangesAsync();
+        newFeatureKey = newFeatureName = newFeatureDescription = string.Empty;
+        await LoadAsync();
+    }
+
+    private async Task ToggleFeatureAsync(Guid featureId)
+    {
+        var feature = await DbContext.FeatureFlags.FirstOrDefaultAsync(f => f.Id == featureId);
+        if (feature is null)
+        {
+            return;
+        }
+
+        feature.Enabled = !feature.Enabled;
+        feature.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        await LoadAsync();
+    }
+}

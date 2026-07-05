@@ -1,0 +1,95 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@inject NavigationManager Navigation
+@inject IWebHostEnvironment HostEnvironment
+@inject Microsoft.Extensions.Options.IOptions<YtToWpApp.Infrastructure.Options.AdminSeedOptions> AdminSeedOptions
+
+<PageTitle>Login</PageTitle>
+
+<div class="login-page">
+    <MudPaper Class="login-panel" Elevation="0">
+        <div>
+            <MudText Typo="Typo.h4">Sign in</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Use your YtToWp account to continue.</MudText>
+        </div>
+
+        @if (HasError)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Dense="true">Login failed.</MudAlert>
+        }
+
+        <form method="post" action="/account/login" class="login-form">
+            <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
+
+            <label class="field-label" for="email">Email</label>
+            <input id="email" class="mud-input-root mud-input mud-input-outlined login-input" name="Email" autocomplete="username" />
+
+            <label class="field-label" for="password">Password</label>
+            <input id="password" class="mud-input-root mud-input mud-input-outlined login-input" name="Password" type="password" autocomplete="current-password" />
+
+            <label class="remember-row" for="remember-me">
+                <input id="remember-me" name="RememberMe" type="checkbox" value="true" />
+                <span>Remember me</span>
+            </label>
+
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Login" FullWidth="true">
+                Login
+            </MudButton>
+
+            <div class="login-actions">
+                <MudLink Href="/forgot-user-id">Forgot user ID</MudLink>
+                <MudLink Href="/forgot-password">Forgot password</MudLink>
+            </div>
+        </form>
+    </MudPaper>
+
+    @if (HostEnvironment.IsDevelopment())
+    {
+        <MudPaper Class="dev-seed-panel" Elevation="0">
+            <MudText Typo="Typo.subtitle1">Development seeded users</MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Password for all seeded users: Happy1..</MudText>
+            <MudTable Items="SeededUsers" Dense="true" Hover="true" Elevation="0" Class="seed-table">
+                <HeaderContent>
+                    <MudTh>User ID</MudTh>
+                    <MudTh>Role</MudTh>
+                    <MudTh>Name</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="User ID">@context.Email</MudTd>
+                    <MudTd DataLabel="Role">@context.Role</MudTd>
+                    <MudTd DataLabel="Name">@context.DisplayName</MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudPaper>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<SeededLoginUser> SeededUsers =>
+    [
+        new(AdminSeedOptions.Value.Email, "Admin", AdminSeedOptions.Value.DisplayName),
+        new("manager@local", "Manager", "Manager"),
+        new("user@local", "User", "User")
+    ];
+
+    private string ReturnUrl => GetQueryValue("returnUrl") ?? GetQueryValue("ReturnUrl") ?? "/";
+    private bool HasError => GetQueryValue("error") == "1";
+
+    private string? GetQueryValue(string key)
+    {
+        var uri = new Uri(Navigation.Uri);
+        var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var item in query)
+        {
+            var parts = item.Split('=', 2);
+            if (parts.Length == 2 && string.Equals(Uri.UnescapeDataString(parts[0]), key, StringComparison.OrdinalIgnoreCase))
+            {
+                return Uri.UnescapeDataString(parts[1]);
+            }
+        }
+
+        return null;
+    }
+
+    private sealed record SeededLoginUser(string Email, string Role, string DisplayName);
+}

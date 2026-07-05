@@ -1,0 +1,180 @@
+@page "/settings"
+@attribute [Authorize(Policy = PermissionPolicies.ModuleYt2Wp)]
+@using Microsoft.Extensions.Options
+@using YtToWpApp.Infrastructure.Options
+@using YtToWpApp.Infrastructure.Services
+@inject IOptions<YtDlpOptions> YtDlp
+@inject IAppSettingsService AppSettings
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+<PageTitle>Settings</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">Settings</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Runtime configuration and storage paths.</MudText>
+    </div>
+
+    <MudPaper Class="settings-panel" Elevation="0">
+        <MudText Typo="Typo.h6">yt-dlp</MudText>
+
+        <MudStack Spacing="2" Class="settings-grid">
+            <MudTextField Value="@YtDlp.Value.ExecutablePath" Label="Executable" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+            <MudTextField Value="@($"{YtDlp.Value.PollingIntervalMinutes} minutes")" Label="Polling interval" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+            <MudTextField Value="@($"{YtDlp.Value.DelayBetweenChannelsSeconds} seconds")" Label="Channel delay" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly="true" />
+
+            <div class="storage-path-row">
+                <MudTextField Value="@YtDlp.Value.AudioOutputBasePath"
+                              Label="MP3 root"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              ReadOnly="true" />
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.ContentCopy"
+                           OnClick="CopyAudioPathAsync">
+                    Copy
+                </MudButton>
+            </div>
+
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Current files live under <span class="settings-path">@YtDlp.Value.AudioOutputBasePath</span> with one folder per channel.
+            </MudText>
+        </MudStack>
+    </MudPaper>
+
+    <MudPaper Class="settings-panel" Elevation="0">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="settings-section-header">
+            <MudText Typo="Typo.h6">WordPress</MudText>
+            <MudChip T="string"
+                     Size="Size.Small"
+                     Variant="Variant.Outlined"
+                     Color="@(wordPressModel.IsConfigured ? Color.Success : Color.Warning)">
+                @ApplicationPasswordStatusText
+            </MudChip>
+        </MudStack>
+
+        <EditForm Model="wordPressModel" OnValidSubmit="SaveWordPressAsync">
+            <MudStack Spacing="2" Class="settings-grid">
+                <MudTextField T="string"
+                              @bind-Value="wordPressModel.SiteUrl"
+                              Label="Site URL"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              ReadOnly="@(!canManageSettings)" />
+                <MudTextField T="string"
+                              @bind-Value="wordPressModel.Username"
+                              Label="Username"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              ReadOnly="@(!canManageSettings)" />
+                <MudTextField T="string"
+                              @bind-Value="wordPressModel.ApplicationPassword"
+                              Label="Application password"
+                              Placeholder="@ApplicationPasswordPlaceholder"
+                              InputType="InputType.Password"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              ReadOnly="@(!canManageSettings)" />
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Leave the application password blank to keep the saved value.
+                </MudText>
+
+                @if (canManageSettings)
+                {
+                    <MudStack Row="true" Justify="Justify.FlexEnd">
+                        <MudButton ButtonType="ButtonType.Submit"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   Disabled="@isSaving"
+                                   StartIcon="@Icons.Material.Filled.Save">
+                            Save WordPress settings
+                        </MudButton>
+                    </MudStack>
+                }
+                else
+                {
+                    <MudAlert Severity="Severity.Info"
+                              Variant="Variant.Outlined"
+                              Dense="true">
+                        Sign in as Admin to edit WordPress settings.
+                    </MudAlert>
+                }
+            </MudStack>
+        </EditForm>
+    </MudPaper>
+</MudStack>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    private WordPressSettingsForm wordPressModel = new();
+    private bool canManageSettings;
+    private bool isSaving;
+
+    private string ApplicationPasswordStatusText => wordPressModel.IsConfigured ? "Configured" : "Not configured";
+    private string ApplicationPasswordPlaceholder => wordPressModel.HasApplicationPassword ? "Saved password will be kept" : "Application password";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWordPressSettingsAsync();
+        if (AuthenticationStateTask is not null)
+        {
+            var authState = await AuthenticationStateTask;
+            canManageSettings = authState.User.IsInRole("Admin");
+        }
+    }
+
+    private async Task LoadWordPressSettingsAsync()
+    {
+        var settings = await AppSettings.GetWordPressSettingsAsync();
+        wordPressModel = new WordPressSettingsForm
+        {
+            SiteUrl = settings.SiteUrl,
+            Username = settings.Username,
+            HasApplicationPassword = settings.HasApplicationPassword,
+            IsConfigured = settings.IsConfigured
+        };
+    }
+
+    private async Task SaveWordPressAsync()
+    {
+        if (!canManageSettings)
+        {
+            Snackbar.Add("Only Admin can edit WordPress settings.", Severity.Warning);
+            return;
+        }
+
+        isSaving = true;
+        try
+        {
+            await AppSettings.SaveWordPressSettingsAsync(new WordPressSettingsUpdate(
+                wordPressModel.SiteUrl,
+                wordPressModel.Username,
+                wordPressModel.ApplicationPassword));
+            wordPressModel.ApplicationPassword = string.Empty;
+            await LoadWordPressSettingsAsync();
+            Snackbar.Add("WordPress settings saved.", Severity.Success);
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task CopyAudioPathAsync()
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", YtDlp.Value.AudioOutputBasePath);
+    }
+
+    private sealed class WordPressSettingsForm
+    {
+        public string SiteUrl { get; set; } = string.Empty;
+        public string Username { get; set; } = string.Empty;
+        public string ApplicationPassword { get; set; } = string.Empty;
+        public bool HasApplicationPassword { get; set; }
+        public bool IsConfigured { get; set; }
+    }
+}

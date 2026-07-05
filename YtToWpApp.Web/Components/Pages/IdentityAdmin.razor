@@ -1,0 +1,324 @@
+@page "/identity"
+@attribute [Authorize(Policy = PermissionPolicies.ModuleIdentity)]
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using YtToWpApp.Core.Entities
+@using YtToWpApp.Infrastructure
+@using YtToWpApp.Web.Security
+@inject UserManager<ApplicationUser> UserManager
+@inject RoleManager<ApplicationRole> RoleManager
+@inject AppDbContext DbContext
+
+<PageTitle>Identity</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">Identity</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Manage users, roles, and permissions.</MudText>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Filled" Dense="true">@message</MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" xl="6">
+            <MudPaper Class="admin-panel" Elevation="0">
+                <MudText Typo="Typo.h6">Users</MudText>
+                <div class="admin-form-grid user-form">
+                    <MudTextField @bind-Value="newUserEmail" Label="Email" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField @bind-Value="newUserDisplayName" Label="Display name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField @bind-Value="newUserPassword" Label="Password" Variant="Variant.Outlined" Margin="Margin.Dense" InputType="InputType.Password" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="CreateUserAsync">Add</MudButton>
+                </div>
+
+                <MudTable Items="users" Dense="true" Hover="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh>Email</MudTh>
+                        <MudTh>Name</MudTh>
+                        <MudTh>Enabled</MudTh>
+                        <MudTh>Roles</MudTh>
+                        <MudTh></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Email">@context.Email</MudTd>
+                        <MudTd DataLabel="Name">@context.DisplayName</MudTd>
+                        <MudTd DataLabel="Enabled">@(context.Enabled ? "Yes" : "No")</MudTd>
+                        <MudTd DataLabel="Roles">@GetUserRoles(context.Id)</MudTd>
+                        <MudTd>
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary" OnClick="() => ToggleUserAsync(context.Id)">
+                                @(context.Enabled ? "Disable" : "Enable")
+                            </MudButton>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+
+                <MudDivider />
+                <MudText Typo="Typo.subtitle2">Assign role</MudText>
+                <div class="admin-form-grid assign-form">
+                    <MudSelect @bind-Value="selectedUserId" Label="User" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var user in users)
+                        {
+                            <MudSelectItem Value="@user.Id.ToString()">@user.Email</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudSelect @bind-Value="selectedRoleId" Label="Role" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var role in roles)
+                        {
+                            <MudSelectItem Value="@role.Id.ToString()">@role.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AssignmentInd" OnClick="AssignRoleAsync">Assign</MudButton>
+                </div>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" xl="6">
+            <MudPaper Class="admin-panel" Elevation="0">
+                <MudText Typo="Typo.h6">Roles</MudText>
+                <div class="admin-form-grid role-form">
+                    <MudTextField @bind-Value="newRoleName" Label="Role name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField @bind-Value="newRoleDescription" Label="Description" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AddModerator" OnClick="CreateRoleAsync">Add</MudButton>
+                </div>
+
+                <MudTable Items="roles" Dense="true" Hover="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh>Name</MudTh>
+                        <MudTh>Description</MudTh>
+                        <MudTh>Permissions</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Name">@context.Name</MudTd>
+                        <MudTd DataLabel="Description">@context.Description</MudTd>
+                        <MudTd DataLabel="Permissions">@GetRolePermissions(context.Id)</MudTd>
+                    </RowTemplate>
+                </MudTable>
+
+                <MudDivider />
+                <MudText Typo="Typo.subtitle2">Assign permission</MudText>
+                <div class="admin-form-grid assign-form">
+                    <MudSelect @bind-Value="permissionRoleId" Label="Role" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var role in roles)
+                        {
+                            <MudSelectItem Value="@role.Id.ToString()">@role.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudSelect @bind-Value="selectedPermissionId" Label="Permission" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var permission in permissions)
+                        {
+                            <MudSelectItem Value="@permission.Id.ToString()">@permission.Key</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Rule" OnClick="AssignPermissionAsync">Assign</MudButton>
+                </div>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12">
+            <MudPaper Class="admin-panel" Elevation="0">
+                <MudText Typo="Typo.h6">Permissions</MudText>
+                <div class="admin-form-grid permission-form">
+                    <MudTextField @bind-Value="newPermissionKey" Label="Key" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField @bind-Value="newPermissionName" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField @bind-Value="newPermissionDescription" Label="Description" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreatePermissionAsync">Add</MudButton>
+                </div>
+
+                <MudTable Items="permissions" Dense="true" Hover="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh>Key</MudTh>
+                        <MudTh>Name</MudTh>
+                        <MudTh>Description</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Key">@context.Key</MudTd>
+                        <MudTd DataLabel="Name">@context.Name</MudTd>
+                        <MudTd DataLabel="Description">@context.Description</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudStack>
+
+@code {
+    private List<ApplicationUser> users = [];
+    private List<ApplicationRole> roles = [];
+    private List<Permission> permissions = [];
+    private Dictionary<Guid, IReadOnlyList<string>> userRoles = [];
+    private Dictionary<Guid, IReadOnlyList<string>> rolePermissions = [];
+    private string? message;
+
+    private string newUserEmail = string.Empty;
+    private string newUserDisplayName = string.Empty;
+    private string newUserPassword = string.Empty;
+    private string selectedUserId = string.Empty;
+    private string selectedRoleId = string.Empty;
+    private string newRoleName = string.Empty;
+    private string newRoleDescription = string.Empty;
+    private string permissionRoleId = string.Empty;
+    private string selectedPermissionId = string.Empty;
+    private string newPermissionKey = string.Empty;
+    private string newPermissionName = string.Empty;
+    private string newPermissionDescription = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        users = await UserManager.Users.OrderBy(u => u.Email).ToListAsync();
+        roles = await RoleManager.Roles.OrderBy(r => r.Name).ToListAsync();
+        permissions = await DbContext.Permissions.AsNoTracking().OrderBy(p => p.Key).ToListAsync();
+
+        userRoles = [];
+        foreach (var user in users)
+        {
+            userRoles[user.Id] = (await UserManager.GetRolesAsync(user)).OrderBy(r => r).ToList();
+        }
+
+        rolePermissions = await DbContext.RolePermissions
+            .AsNoTracking()
+            .Include(rp => rp.Permission)
+            .GroupBy(rp => rp.RoleId)
+            .ToDictionaryAsync(g => g.Key, g => (IReadOnlyList<string>)g.Select(rp => rp.Permission.Key).OrderBy(k => k).ToList());
+    }
+
+    private string GetUserRoles(Guid userId)
+        => userRoles.TryGetValue(userId, out var values) ? string.Join(", ", values) : string.Empty;
+
+    private string GetRolePermissions(Guid roleId)
+        => rolePermissions.TryGetValue(roleId, out var values) ? string.Join(", ", values) : string.Empty;
+
+    private async Task CreateUserAsync()
+    {
+        message = null;
+        if (string.IsNullOrWhiteSpace(newUserEmail) || string.IsNullOrWhiteSpace(newUserPassword))
+        {
+            message = "Email and password are required.";
+            return;
+        }
+
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = newUserEmail.Trim(),
+            Email = newUserEmail.Trim(),
+            EmailConfirmed = true,
+            DisplayName = string.IsNullOrWhiteSpace(newUserDisplayName) ? null : newUserDisplayName.Trim(),
+            Enabled = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        var result = await UserManager.CreateAsync(user, newUserPassword);
+        message = result.Succeeded ? "User created." : string.Join("; ", result.Errors.Select(e => e.Description));
+        if (result.Succeeded)
+        {
+            newUserEmail = newUserDisplayName = newUserPassword = string.Empty;
+            await LoadAsync();
+        }
+    }
+
+    private async Task ToggleUserAsync(Guid userId)
+    {
+        var user = await UserManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return;
+        }
+
+        user.Enabled = !user.Enabled;
+        await UserManager.UpdateAsync(user);
+        await LoadAsync();
+    }
+
+    private async Task AssignRoleAsync()
+    {
+        if (!Guid.TryParse(selectedUserId, out var userId) || !Guid.TryParse(selectedRoleId, out var roleId))
+        {
+            return;
+        }
+
+        var user = await UserManager.FindByIdAsync(userId.ToString());
+        var role = await RoleManager.FindByIdAsync(roleId.ToString());
+        if (user is null || role?.Name is null)
+        {
+            return;
+        }
+
+        if (!await UserManager.IsInRoleAsync(user, role.Name))
+        {
+            await UserManager.AddToRoleAsync(user, role.Name);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task CreateRoleAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newRoleName))
+        {
+            return;
+        }
+
+        var role = new ApplicationRole
+        {
+            Id = Guid.NewGuid(),
+            Name = newRoleName.Trim(),
+            Description = string.IsNullOrWhiteSpace(newRoleDescription) ? null : newRoleDescription.Trim(),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        var result = await RoleManager.CreateAsync(role);
+        message = result.Succeeded ? "Role created." : string.Join("; ", result.Errors.Select(e => e.Description));
+        if (result.Succeeded)
+        {
+            newRoleName = newRoleDescription = string.Empty;
+            await LoadAsync();
+        }
+    }
+
+    private async Task CreatePermissionAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newPermissionKey) || string.IsNullOrWhiteSpace(newPermissionName))
+        {
+            return;
+        }
+
+        DbContext.Permissions.Add(new Permission
+        {
+            Id = Guid.NewGuid(),
+            Key = newPermissionKey.Trim(),
+            Name = newPermissionName.Trim(),
+            Description = string.IsNullOrWhiteSpace(newPermissionDescription) ? null : newPermissionDescription.Trim(),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await DbContext.SaveChangesAsync();
+        newPermissionKey = newPermissionName = newPermissionDescription = string.Empty;
+        await LoadAsync();
+    }
+
+    private async Task AssignPermissionAsync()
+    {
+        if (!Guid.TryParse(permissionRoleId, out var roleId) || !Guid.TryParse(selectedPermissionId, out var permissionId))
+        {
+            return;
+        }
+
+        var exists = await DbContext.RolePermissions.AnyAsync(rp => rp.RoleId == roleId && rp.PermissionId == permissionId);
+        if (!exists)
+        {
+            DbContext.RolePermissions.Add(new RolePermission
+            {
+                RoleId = roleId,
+                PermissionId = permissionId,
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await DbContext.SaveChangesAsync();
+        }
+
+        await LoadAsync();
+    }
+}

@@ -1,0 +1,49 @@
+.admin-panel {
+    display: grid;
+    gap: 16px;
+    padding: 20px;
+    border: 1px solid #d9e2ec;
+    border-radius: 8px;
+    background: #ffffff;
+}
+
+.admin-form-grid {
+    display: grid;
+    gap: 12px;
+    align-items: end;
+}
+
+.user-form {
+    grid-template-columns: minmax(180px, 1fr) minmax(160px, 0.8fr) minmax(140px, 0.7fr) auto;
+}
+
+.role-form {
+    grid-template-columns: minmax(180px, 0.7fr) minmax(220px, 1fr) auto;
+}
+
+.permission-form {
+    grid-template-columns: minmax(180px, 0.8fr) minmax(180px, 0.8fr) minmax(240px, 1fr) auto;
+}
+
+.assign-form {
+    grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto;
+}
+
+@media (max-width: 900px) {
+    .user-form,
+    .role-form,
+    .permission-form,
+    .assign-form {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-panel {
+        padding: 12px;
+    }
+
+    .admin-form-grid ::deep(.mud-button-root) {
+        width: 100%;
+    }
+}
